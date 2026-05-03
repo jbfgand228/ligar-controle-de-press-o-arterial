@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BioMonitor Digital v7 - Sensor de Tela</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        :root { --primary: #0ea5e9; --danger: #ef4444; --bg-dark: #020617; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: #f8fafc; min-height: 100vh; overflow-x: hidden; -webkit-user-select: none; user-select: none; }
+        .font-digital { font-family: 'Orbitron', sans-serif; }
+
+        /* Estilo do Sensor de Tela Biométrico */
+        .digital-sensor {
+            width: 140px; height: 140px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(14, 165, 233, 0.15) 0%, rgba(2, 6, 23, 1) 100%);
+            border: 2px solid rgba(14, 165, 233, 0.3);
+            display: flex; align-items: center; justify-content: center;
+            position: relative; margin: 0 auto;
+            cursor: pointer; transition: all 0.3s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .digital-sensor:active {
+            transform: scale(0.95);
+            border-color: var(--primary);
+            box-shadow: 0 0 50px rgba(14, 165, 233, 0.5);
+        }
+        .sensor-active-glow {
+            position: absolute; width: 100%; height: 100%;
+            border-radius: 50%; border: 3px solid var(--primary);
+            animation: ripple 1.5s infinite; opacity: 0;
+        }
+        @keyframes ripple {
+            0% { transform: scale(1); opacity: 0.8; }
+            100% { transform: scale(1.5); opacity: 0; }
+        }
+
+        /* Linha de Scanner */
+        .scanner-bar {
+            position: absolute; width: 80%; height: 2px;
+            background: var(--primary); top: 50%; left: 10%;
+            box-shadow: 0 0 15px var(--primary);
+            display: none; animation: scanMove 2s ease-in-out infinite;
+        }
+        @keyframes scanMove { 0%, 100% { top: 30%; } 50% { top: 70%; } }
+
+        /* Gauge 0-300 */
+        .gauge-container { width: 280px; height: 140px; position: relative; overflow: hidden; margin: 0 auto; }
+        .gauge-arc {
+            width: 280px; height: 280px; border-radius: 50%;
+            border: 18px solid #1e293b; border-bottom-color: transparent;
+            border-left-color: var(--primary); border-top-color: var(--primary);
+            position: absolute; transform: rotate(-45deg);
+        }
+        .pointer {
+            width: 4px; height: 120px; background: white; 
+            position: absolute; bottom: 0; left: 50%;
+            transform-origin: bottom center; transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 20; box-shadow: 0 0 10px var(--primary);
+        }
+
+        /* Mapa e Coração */
+        .human-container { position: relative; width: 120px; height: 160px; margin: 0 auto; }
+        .human-map {
+            width: 100%; height: 100%;
+            background: url('https://cdn-icons-png.flaticon.com/512/743/743204.png') no-repeat center;
+            background-size: contain; filter: invert(0.8) opacity(0.3);
+        }
+        .heart-pulsing {
+            position: absolute; top: 28%; left: 52%; transform: translate(-50%, -50%);
+            font-size: 2rem; filter: drop-shadow(0 0 10px var(--danger));
+            animation: heartBeat 1s infinite;
+        }
+        @keyframes heartBeat { 0%, 100% { transform: translate(-50%, -50%) scale(0.8); } 50% { transform: translate(-50%, -50%) scale(1.1); } }
+
+        .glass-card { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(15px); border: 1px solid rgba(255,255,255,0.05); }
+        .timer-badge { background: rgba(14, 165, 233, 0.2); color: var(--primary); border: 1px solid var(--primary); padding: 2px 12px; border-radius: 20px; font-family: 'Orbitron'; font-size: 14px; }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center">
+
+    <div class="w-full max-w-md space-y-4 pb-12">
+        
+        <header class="flex justify-between items-center py-4">
+            <div>
+                <h1 class="text-xl font-black text-white">BIO-SENSOR <span class="text-sky-500">DIGITAL</span></h1>
+                <p class="text-[9px] text-slate-500 font-bold tracking-[0.3em] uppercase">Monitoramento Clínico v7</p>
+            </div>
+            <div id="timer-display" class="timer-badge">30s</div>
+        </header>
+
+        <div class="glass-card rounded-[2.5rem] p-8 text-center space-y-6">
+            
+            <div class="gauge-container">
+                <div class="gauge-arc"></div>
+                <div id="gauge-pointer" class="pointer" style="transform: rotate(-90deg);"></div>
+                <div class="absolute inset-0 flex items-end justify-center pb-2">
+                    <div class="flex justify-between w-full px-6 text-[10px] font-bold text-slate-500">
+                        <span>0</span><span>150</span><span>300</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-1">
+                <h2 id="bpm-val" class="text-7xl font-digital text-white">000</h2>
+                <p class="text-sky-500 text-[10px] font-black uppercase tracking-widest">Batimentos / Minuto</p>
+            </div>
+
+            <div class="relative py-4">
+                <div id="sensor-trigger" class="digital-sensor" 
+                     onmousedown="iniciarLeitura()" onmouseup="interromperLeitura()"
+                     ontouchstart="iniciarLeitura()" ontouchend="interromperLeitura()">
+                    <div id="ripple" class="sensor-active-glow"></div>
+                    <div id="scanner" class="scanner-bar"></div>
+                    <i data-lucide="fingerprint" class="w-16 h-16 text-sky-500 opacity-50"></i>
+                </div>
+                <p id="sensor-status" class="mt-4 text-[11px] font-bold text-slate-400 animate-pulse">
+                    Pressione e segure o dedo no sensor para iniciar (30s)
+                </p>
+            </div>
+        </div>
+
+        <div class="glass-card rounded-3xl p-6 relative flex items-center justify-around">
+            <div class="human-container">
+                <div class="human-map"></div>
+                <div id="heart-icon" class="heart-pulsing">❤️</div>
+            </div>
+            <div class="text-left flex-1 ml-4">
+                <h4 class="text-[10px] font-black text-slate-500 uppercase">Resultado da Análise</h4>
+                <p id="health-label" class="text-sm font-bold text-white mt-1">Aguardando início...</p>
+                <div class="w-full h-1.5 bg-slate-800 mt-3 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="h-full bg-sky-500 w-0 transition-all duration-300"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card rounded-3xl p-6 space-y-4">
+            <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Informações do Paciente</h3>
+            <input id="nome" placeholder="Nome" class="w-full bg-slate-900/50 p-4 rounded-xl border border-slate-800 text-sm outline-none focus:border-sky-500">
+            <div class="flex gap-2">
+                <input id="peso" placeholder="Peso (kg)" class="w-1/2 bg-slate-900/50 p-4 rounded-xl border border-slate-800 text-sm">
+                <input id="altura" placeholder="Altura (m)" class="w-1/2 bg-slate-900/50 p-4 rounded-xl border border-slate-800 text-sm">
+            </div>
+            <button onclick="salvarDados()" class="w-full bg-slate-100 text-black font-black py-3 rounded-xl text-xs uppercase">Salvar Biometria</button>
+        </div>
+
+        <div class="glass-card rounded-3xl p-6 space-y-4 mb-10">
+            <h3 class="text-xs font-black text-emerald-400 uppercase tracking-widest flex items-center gap-2">
+                <i data-lucide="pill" class="w-4 h-4"></i> Lembrete de Medicamentos
+            </h3>
+            <input id="remedio" placeholder="Nome do Remédio" class="w-full bg-slate-900/50 p-4 rounded-xl border border-slate-800 text-sm outline-none">
+            <div class="flex gap-2">
+                <select id="periodo" class="w-1/2 bg-slate-900/50 p-4 rounded-xl border border-slate-800 text-sm">
+                    <option>Manhã</option><option>Tarde</option><option>Noite</option><option>12/12h</option>
+                </select>
+                <input type="time" id="hora" class="w-1/2 bg-slate-900/50 p-4 rounded-xl border border-slate-800 text-sm">
+            </div>
+            <button onclick="salvarRemedio()" class="w-full bg-emerald-600 text-white font-black py-3 rounded-xl text-xs uppercase">Agendar Dose</button>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // Variáveis do Monitor
+        let timer = 30;
+        let countdown = null;
+        let pulseInterval = null;
+        let currentBPM = 0;
+        let isReading = false;
+
+        function iniciarLeitura() {
+            if (isReading) return;
+            isReading = true;
+            
+            // UI Feedback
+            document.getElementById('ripple').style.opacity = '1';
+            document.getElementById('scanner').style.display = 'block';
+            document.getElementById('sensor-status').innerText = "Analisando fluxo sanguíneo digital...";
+            document.getElementById('sensor-status').classList.replace('text-slate-400', 'text-sky-400');
+
+            // Iniciar Timer
+            countdown = setInterval(() => {
+                timer--;
+                document.getElementById('timer-display').innerText = timer + "s";
+                document.getElementById('progress-bar').style.width = ((30 - timer) / 30 * 100) + "%";
+
+                if (timer <= 0) {
+                    finalizarLeitura();
+                }
+            }, 1000);
+
+            // Iniciar Pulsação Aleatória Gradual
+            pulseInterval = setInterval(() => {
+                // Gera um BPM realista que flutua entre 60 e 180 durante o teste
+                // Simula aumento de pressão pelo "esforço" do sensor ou aleatoriedade
+                let target = Math.floor(Math.random() * (120 - 65) + 65);
+                if (currentBPM === 0) currentBPM = target;
+                
+                currentBPM += (Math.random() > 0.5 ? 2 : -2);
+                
+                // Forçar raros picos para teste do alerta de 150
+                if (Math.random() > 0.95) currentBPM = 155;
+
+                if (currentBPM > 300) currentBPM = 300;
+                if (currentBPM < 0) currentBPM = 0;
+
+                atualizarGauge(currentBPM);
+            }, 200);
+        }
+
+        function interromperLeitura() {
+            if (timer > 0 && isReading) {
+                clearInterval(countdown);
+                clearInterval(pulseInterval);
+                isReading = false;
+                timer = 30;
+                currentBPM = 0;
+                
+                // Reset UI
+                document.getElementById('timer-display').innerText = "30s";
+                document.getElementById('bpm-val').innerText = "000";
+                document.getElementById('bpm-val').classList.remove('text-red-500', 'animate-pulse');
+                document.getElementById('ripple').style.opacity = '0';
+                document.getElementById('scanner').style.display = 'none';
+                document.getElementById('gauge-pointer').style.transform = 'rotate(-90deg)';
+                document.getElementById('progress-bar').style.width = "0%";
+                document.getElementById('sensor-status').innerText = "Pressione e segure o dedo no sensor para iniciar (30s)";
+                document.getElementById('sensor-status').classList.replace('text-sky-400', 'text-slate-400');
+            }
+        }
+
+        function atualizarGauge(bpm) {
+            const display = document.getElementById('bpm-val');
+            const pointer = document.getElementById('gauge-pointer');
+            const heart = document.getElementById('heart-icon');
+
+            display.innerText = bpm.toString().padStart(3, '0');
+            
+            // Alerta visual acima de 150
+            if (bpm > 150) {
+                display.classList.add('text-red-500', 'animate-pulse');
+            } else {
+                display.classList.remove('text-red-500', 'animate-pulse');
+            }
+
+            // Escala 0-300 para -90 a 90 graus
+            const deg = ((bpm / 300) * 180) - 90;
+            pointer.style.transform = `rotate(${deg}deg)`;
+
+            // Sincroniza batimento do coração
+            const speed = bpm > 0 ? (60 / bpm) : 1;
+            heart.style.animationDuration = `${speed}s`;
+        }
+
+        function finalizarLeitura() {
+            clearInterval(countdown);
+            clearInterval(pulseInterval);
+            isReading = false;
+            
+            let diagn = "";
+            let emoji = "";
+            let finalBPM = currentBPM;
+
+            if (finalBPM > 150) {
+                diagn = "Ruim: Alerta de Taquicardia Crítica!";
+                emoji = "🚨";
+                new Audio("https://www.soundjay.com/button/beep-07.wav").play();
+            } else if (finalBPM > 100) {
+                diagn = "Media: Batimento acelerado (Stress/Cansaço).";
+                emoji = "😐";
+            } else if (finalBPM >= 70) {
+                diagn = "Bem: Frequência cardíaca ideal.";
+                emoji = "😊";
+            } else if (finalBPM >= 50) {
+                diagn = "Excelente: Condição atlética.";
+                emoji = "🏆";
+            } else {
+                diagn = "Ruim: Batimento muito baixo (Bradicardia).";
+                emoji = "⚠️";
+            }
+
+            document.getElementById('health-label').innerHTML = `<span class="text-sky-400">${emoji} ${diagn}</span>`;
+            document.getElementById('sensor-status').innerText = "Medição Concluída!";
+            alert("Medição Finalizada!\nResultado: " + diagn);
+        }
+
+        // --- CÓDIGOS ANTERIORES PRESERVADOS (LOCAL STORAGE) ---
+        function salvarDados() {
+            const d = { n: nome.value, p: peso.value, a: altura.value };
+            localStorage.setItem("user_health_v7", JSON.stringify(d));
+            alert("✅ Perfil Biométrico Salvo!");
+        }
+
+        function salvarRemedio() {
+            const r = { n: remedio.value, h: hora.value };
+            if(!r.n || !r.h) return alert("Preencha os campos!");
+            let list = JSON.parse(localStorage.getItem("rem_list_v7")) || [];
+            list.push(r);
+            localStorage.setItem("rem_list_v7", JSON.stringify(list));
+            alert("💊 Lembrete Agendado!");
+        }
+
+        setInterval(() => {
+            const now = new Date().toTimeString().slice(0, 5);
+            let list = JSON.parse(localStorage.getItem("rem_list_v7")) || [];
+            list.forEach(rem => {
+                if (rem.h === now) {
+                    new Audio("https://www.soundjay.com/button/beep-07.wav").play();
+                    alert("⏰ HORA DO MEDICAMENTO: " + rem.n);
+                }
+            });
+        }, 60000);
+
+        window.onload = () => {
+            const s = JSON.parse(localStorage.getItem("user_health_v7"));
+            if(s) { nome.value = s.n; peso.value = s.p; altura.value = s.a; }
+        }
+    </script>
+</body>
+</html>
